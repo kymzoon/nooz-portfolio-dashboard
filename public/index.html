@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>102호 투자 현황</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231e293b'/%3E%3Crect x='5' y='18' width='5' height='9' rx='1.5' fill='%2394a3b8'/%3E%3Crect x='13.5' y='12' width='5' height='15' rx='1.5' fill='%233b82f6'/%3E%3Crect x='22' y='6' width='5' height='21' rx='1.5' fill='%2310b981'/%3E%3C/svg%3E">
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Chart.js -->
@@ -104,19 +105,15 @@
       <span class="text-slate-600 font-bold" id="card-interest">0원</span>
     </div>
 
-    <!-- 항목 선택 + 자산 구성 비중 -->
+    <!-- 차트 + 자산 구성 비중 -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200/80 lg:col-span-2 flex flex-col">
-        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
+        <div class="flex justify-between items-center mb-6">
           <h3 class="text-lg font-bold flex items-center gap-2 text-slate-800">
             <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-indigo-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>
             자산 성장 추이
           </h3>
-          <div class="relative w-full sm:w-64">
-            <select id="item-selector" onchange="handleItemChange()" class="w-full bg-slate-50 border border-slate-300 text-slate-900 text-sm font-bold rounded-lg focus:ring-indigo-500 focus:border-indigo-500 block p-2.5 shadow-sm cursor-pointer hover:bg-slate-100">
-              <option value="전체">전체 포트폴리오 보기</option>
-            </select>
-          </div>
+          <span class="text-sm font-bold px-3 py-1 rounded-lg" id="chart-filter-label" style="display:none"></span>
         </div>
         <div class="relative flex-grow min-h-[280px] w-full">
           <canvas id="assetChart"></canvas>
@@ -124,11 +121,12 @@
       </div>
 
       <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200/80 lg:col-span-1 flex flex-col">
-        <h3 class="text-lg font-bold mb-6 flex items-center gap-2 text-slate-800">
+        <h3 class="text-lg font-bold mb-4 flex items-center gap-2 text-slate-800">
           <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>
-          최신 자산 구성 비중
+          자산 구성 비중
         </h3>
-        <div class="space-y-5 overflow-y-auto pr-2 custom-scrollbar flex-grow max-h-[320px]" id="portfolio-container"></div>
+        <p class="text-xs text-slate-400 mb-4">항목을 클릭하면 차트가 필터링됩니다</p>
+        <div class="space-y-3 overflow-y-auto overflow-x-hidden pr-2 custom-scrollbar flex-grow max-h-[360px]" id="portfolio-container"></div>
       </div>
     </div>
 
@@ -204,9 +202,30 @@
     let globalParsedData = [];
     let assetChartInstance = null;
     let profitChartInstance = null;
+    let selectedItem = '전체';
 
-    const COLORS = ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#f43f5e', '#0ea5e9', '#ec4899', '#84cc16'];
-    const BG_COLORS = ['bg-blue-500', 'bg-violet-500', 'bg-emerald-500', 'bg-amber-500', 'bg-rose-500', 'bg-sky-500', 'bg-pink-500', 'bg-lime-500'];
+    // 종목별 고정 컬러 맵
+    const COLOR_MAP = {
+      '전체':       '#1e293b',  // slate-800
+      '주식':       '#475569',  // slate-600
+      '한투4329':   '#3b82f6',  // blue
+      '한투6368':   '#6366f1',  // indigo
+      '토스':       '#8b5cf6',  // violet
+      '불리오 (해외)': '#f59e0b', // amber
+      '불리오 (국내)': '#d97706', // amber-dark
+      'KB증권':     '#10b981',  // emerald
+      '빗썸':       '#f43f5e',  // rose
+      '연금저축':    '#0ea5e9',  // sky
+      'OMC채권':    '#ec4899',  // pink
+    };
+    const FALLBACK_COLORS = ['#84cc16', '#14b8a6', '#a855f7', '#ef4444', '#06b6d4'];
+    function getColor(name) {
+      if (COLOR_MAP[name]) return COLOR_MAP[name];
+      // 알 수 없는 종목은 해시 기반으로 고정 할당
+      let hash = 0;
+      for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
+      return FALLBACK_COLORS[Math.abs(hash) % FALLBACK_COLORS.length];
+    }
 
     // 유틸 함수
     const parseNumber = str => str ? Number(String(str).replace(/[^0-9.-]+/g,"")) : 0;
@@ -398,9 +417,8 @@
       const previousDate = sortedDates.length > 1 ? sortedDates[sortedDates.length - 2] : latestDate;
 
       updateSummaryCards(latestDate, previousDate);
-      populateItemSelector(latestDate);
-      renderChart('전체');
       renderPortfolio(latestDate);
+      renderChart('전체');
       renderTable();
     }
 
@@ -428,24 +446,36 @@
       document.getElementById('card-interest').textContent = formatCurrency(latest.interest);
     }
 
-    function populateItemSelector(latestDate) {
-      const selector = document.getElementById('item-selector');
-      selector.innerHTML = `<option value="전체">전체 포트폴리오 보기</option>`;
-      const items = globalParsedData.filter(r => r.date === latestDate && r.name !== '전체').sort((a, b) => b.balance - a.balance).map(r => r.name);
-      items.forEach(item => {
-        const option = document.createElement('option');
-        option.value = item;
-        option.textContent = `📊 ${item}`;
-        selector.appendChild(option);
+    function selectItem(name) {
+      // 같은 항목 재클릭 시 전체로 복귀
+      if (selectedItem === name) name = '전체';
+      selectedItem = name;
+      renderChart(name);
+      updateFilterLabel(name);
+      // 선택 상태 UI 갱신
+      document.querySelectorAll('#portfolio-container [data-item]').forEach(el => {
+        const isSelected = el.dataset.item === name;
+        const isAll = name === '전체';
+        el.classList.toggle('bg-indigo-50', isSelected && !isAll);
+        el.classList.toggle('opacity-40', !isAll && !isSelected);
+        el.classList.toggle('opacity-100', isAll || isSelected);
       });
     }
 
-    function handleItemChange() {
-      renderChart(document.getElementById('item-selector').value);
+    function updateFilterLabel(name) {
+      const label = document.getElementById('chart-filter-label');
+      if (name === '전체') {
+        label.style.display = 'none';
+      } else {
+        label.style.display = '';
+        label.style.backgroundColor = getColor(name) + '18';
+        label.style.color = getColor(name);
+        label.textContent = name;
+      }
     }
 
     function handleProfitModeChange() {
-      renderProfitChart(document.getElementById('item-selector').value);
+      renderProfitChart(selectedItem);
     }
 
     function renderChart(itemName) {
@@ -462,7 +492,7 @@
           labels,
           datasets: [
             { label: '투자 원금', data: itemData.map(d => d.deposit), backgroundColor: '#94a3b8', borderRadius: 4, order: 2 },
-            { label: '현재 잔고', data: itemData.map(d => d.balance), backgroundColor: itemName === '전체' ? '#10b981' : '#3b82f6', borderRadius: 4, order: 1 }
+            { label: '현재 잔고', data: itemData.map(d => d.balance), backgroundColor: getColor(itemName), borderRadius: 4, order: 1 }
           ]
         },
         options: {
@@ -520,14 +550,28 @@
       const items = globalParsedData.filter(r => r.date === latestDate && r.name !== '전체' && r.name !== '주식' && r.balance > 0).sort((a, b) => b.balance - a.balance);
       const totalBalance = items.reduce((sum, item) => sum + item.balance, 0);
 
-      items.forEach((item, index) => {
+      // 주식 전체 항목 추가
+      const stockData = globalParsedData.find(r => r.date === latestDate && r.name === '주식');
+      if (stockData) {
+        const stockColor = getColor('주식');
+        const stockPercent = totalBalance > 0 ? (stockData.balance / totalBalance) * 100 : 0;
+        container.insertAdjacentHTML('beforeend', `
+          <div data-item="주식" onclick="selectItem('주식')" class="cursor-pointer rounded-xl px-3 py-2.5 -mx-3 transition-all hover:bg-slate-50 border-2 border-transparent">
+            <div class="flex justify-between items-end mb-1"><span class="font-bold text-slate-700 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full" style="background:${stockColor}"></span>주식 전체</span><span class="text-slate-900 font-black text-sm">${stockPercent.toFixed(1)}%</span></div>
+            <div class="flex justify-between mt-1"><span class="text-xs font-bold ${stockData.netProfit >= 0 ? 'text-emerald-500' : 'text-rose-500'}">${stockData.netProfit > 0 ? '+' : ''}${formatCurrency(stockData.netProfit)}</span><span class="text-[11px] text-slate-500 font-bold">${formatCurrency(stockData.balance)}</span></div>
+          </div>
+          <div class="border-t border-slate-100"></div>`);
+      }
+
+      items.forEach((item) => {
         const percent = totalBalance > 0 ? (item.balance / totalBalance) * 100 : 0;
-        const bgClass = BG_COLORS[index % BG_COLORS.length];
-        const html = `
-          <div class="group"><div class="flex justify-between items-end mb-1"><span class="font-bold text-slate-700 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full ${bgClass}"></span>${item.name}</span><span class="text-slate-900 font-black text-sm">${percent.toFixed(1)}%</span></div>
-          <div class="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden"><div class="h-full rounded-full ${bgClass}" style="width: ${percent}%"></div></div>
-          <div class="flex justify-between mt-1"><span class="text-xs font-bold ${item.netProfit >= 0 ? 'text-emerald-500' : 'text-rose-500'}">${item.netProfit > 0 ? '+' : ''}${formatCurrency(item.netProfit)}</span><span class="text-[11px] text-slate-500 font-bold">${formatCurrency(item.balance)}</span></div></div>`;
-        container.insertAdjacentHTML('beforeend', html);
+        const color = getColor(item.name);
+        container.insertAdjacentHTML('beforeend', `
+          <div data-item="${item.name}" onclick="selectItem('${item.name}')" class="cursor-pointer rounded-xl px-3 py-2.5 -mx-3 transition-all hover:bg-slate-50 border-2 border-transparent">
+            <div class="flex justify-between items-end mb-1"><span class="font-bold text-slate-700 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full" style="background:${color}"></span>${item.name}</span><span class="text-slate-900 font-black text-sm">${percent.toFixed(1)}%</span></div>
+            <div class="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden"><div class="h-full rounded-full" style="background:${color};width:${percent}%"></div></div>
+            <div class="flex justify-between mt-1"><span class="text-xs font-bold ${item.netProfit >= 0 ? 'text-emerald-500' : 'text-rose-500'}">${item.netProfit > 0 ? '+' : ''}${formatCurrency(item.netProfit)}</span><span class="text-[11px] text-slate-500 font-bold">${formatCurrency(item.balance)}</span></div>
+          </div>`);
       });
     }
 

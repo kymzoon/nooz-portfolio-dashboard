@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>나의 자산 대시보드 (보안 연결)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Google Identity Services (OAuth) -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <!-- Google API Client Library -->
+  <script src="https://apis.google.com/js/api.js"></script>
+  
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard Variable", Pretendard, Roboto, "Noto Sans KR", sans-serif; }
+    .loader { border: 4px solid #f3f3f3; border-top: 4px solid #3b82f6; border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 10px; }
+    select { appearance: none; background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e"); background-repeat: no-repeat; background-position: right 0.5rem center; background-size: 1em; }
+  </style>
+</head>
+<body class="bg-slate-50 min-h-screen p-4 sm:p-6 lg:p-8 text-slate-800 flex flex-col items-center justify-center" id="body-container">
+
+  <!-- 로그인 패널 (최초 화면) -->
+  <div id="login-panel" class="max-w-md w-full bg-white p-8 rounded-3xl shadow-sm border border-slate-200/80 text-center animate-[fadeIn_0.5s_ease-out]">
+    <div class="w-16 h-16 bg-blue-50 rounded-2xl flex items-center justify-center mx-auto mb-6">
+      <svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+    </div>
+    <h2 class="text-2xl font-extrabold text-slate-900 mb-2">프라이빗 자산 대시보드</h2>
+    <p class="text-slate-500 text-sm mb-8">비공개 구글 시트의 데이터를 안전하게 불러오기 위해 권한 인증이 필요합니다.</p>
+    
+    <button id="auth-btn" class="w-full flex items-center justify-center gap-3 px-6 py-3.5 bg-white border-2 border-slate-200 hover:bg-slate-50 rounded-xl text-slate-700 font-bold transition-colors mb-4 disabled:opacity-50">
+      <img src="https://www.google.com/favicon.ico" class="w-5 h-5" alt="Google">
+      <span id="auth-btn-text">Google 계정으로 인증하기</span>
+    </button>
+    <p class="text-xs text-slate-400">데이터는 개인 브라우저에서만 처리되며 외부로 전송되지 않습니다.</p>
+  </div>
+
+  <!-- 로딩 화면 -->
+  <div id="loading-panel" class="hidden flex-col items-center justify-center w-full max-w-md animate-[fadeIn_0.3s_ease-out]">
+    <div class="loader mb-4"></div>
+    <p class="text-slate-600 font-bold text-lg tracking-tight">안전하게 데이터를 동기화 중입니다...</p>
+    <p class="text-sm text-slate-400 mt-2" id="loading-msg">Google 인증 확인 중...</p>
+  </div>
+
+  <!-- 대시보드 메인 영역 -->
+  <div id="dashboard-main" class="w-full max-w-7xl mx-auto space-y-6 hidden animate-[fadeIn_0.5s_ease-out]">
+    
+    <!-- 헤더 -->
+    <header class="flex flex-col md:flex-row md:justify-between md:items-end gap-4 mb-8 bg-white p-6 rounded-2xl shadow-sm border border-slate-200/60">
+      <div>
+        <h1 class="text-3xl font-extrabold text-slate-900 tracking-tight flex items-center gap-3">
+          <div class="p-2 bg-blue-100 rounded-xl">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-7 h-7 text-blue-600"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>
+          </div>
+          나의 자산 포트폴리오
+        </h1>
+        <p class="text-slate-500 mt-2 font-medium flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
+          <span id="header-date">로딩 중...</span>
+        </p>
+      </div>
+      <div class="flex gap-3 w-full md:w-auto">
+        <button onclick="handleAuthClick()" class="flex-1 md:flex-none px-4 py-2 bg-slate-100 hover:bg-slate-200 border border-slate-200 shadow-sm rounded-lg text-slate-700 font-bold flex items-center justify-center gap-2 transition-colors">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          새로고침
+        </button>
+        <button onclick="handleSignoutClick()" class="flex-1 md:flex-none px-4 py-2 bg-white hover:bg-rose-50 border border-rose-200 text-rose-600 rounded-lg font-bold transition-colors">
+          로그아웃
+        </button>
+      </div>
+    </header>
+
+    <!-- 요약 지표 카드 (기존과 동일) -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-gradient-to-br from-white to-slate-50 rounded-2xl p-6 shadow-sm border border-slate-200/80 hover:shadow-md transition-shadow relative overflow-hidden group">
+        <p class="text-sm font-bold text-slate-500 mb-1 relative z-10">총 자산 (현재 잔고)</p>
+        <h3 class="text-3xl font-extrabold text-slate-900 tracking-tight relative z-10" id="card-balance">0원</h3>
+        <div class="mt-4 flex items-center text-sm font-bold relative z-10" id="card-balance-growth"></div>
+      </div>
+      <div class="bg-gradient-to-br from-white to-slate-50 rounded-2xl p-6 shadow-sm border border-slate-200/80 hover:shadow-md transition-shadow">
+        <p class="text-sm font-bold text-slate-500 mb-1">총 투자 원금</p>
+        <h3 class="text-3xl font-extrabold text-slate-900 tracking-tight" id="card-deposit">0원</h3>
+        <div class="mt-4 flex items-center text-sm font-bold text-slate-400 bg-slate-100 inline-block px-2.5 py-1 rounded-md">순수 입금액 총합</div>
+      </div>
+      <div class="bg-gradient-to-br from-white to-emerald-50/30 rounded-2xl p-6 shadow-sm border border-emerald-100 hover:shadow-md transition-shadow">
+        <p class="text-sm font-bold text-slate-500 mb-1">누적 순이익</p>
+        <h3 class="text-3xl font-extrabold text-emerald-600 tracking-tight" id="card-profit">0원</h3>
+        <div class="mt-4 flex items-center text-sm font-bold" id="card-profit-diff"></div>
+      </div>
+      <div class="bg-gradient-to-br from-white to-orange-50/30 rounded-2xl p-6 shadow-sm border border-orange-100 hover:shadow-md transition-shadow">
+        <p class="text-sm font-bold text-slate-500 mb-1">종합 수익률</p>
+        <h3 class="text-3xl font-extrabold text-orange-500 tracking-tight" id="card-yield">0%</h3>
+        <div class="mt-4 flex items-center text-sm font-bold" id="card-yield-diff"></div>
+      </div>
+    </div>
+
+    <!-- 차트 및 포트폴리오 영역 -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200/80 lg:col-span-2 flex flex-col">
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
+          <h3 class="text-lg font-bold flex items-center gap-2 text-slate-800">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-indigo-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            항목별 자산 성장 추이
+          </h3>
+          <div class="relative w-full sm:w-64">
+            <select id="item-selector" onchange="handleItemChange()" class="w-full bg-slate-50 border border-slate-300 text-slate-900 text-sm font-bold rounded-lg focus:ring-indigo-500 focus:border-indigo-500 block p-2.5 shadow-sm cursor-pointer hover:bg-slate-100">
+              <option value="전체">전체 포트폴리오 보기</option>
+            </select>
+          </div>
+        </div>
+        <div class="relative flex-grow min-h-[300px] w-full">
+          <canvas id="trendChart"></canvas>
+        </div>
+      </div>
+
+      <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200/80 lg:col-span-1 flex flex-col">
+        <h3 class="text-lg font-bold mb-6 flex items-center gap-2 text-slate-800">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>
+          최신 자산 구성 비중
+        </h3>
+        <div class="space-y-5 overflow-y-auto pr-2 custom-scrollbar flex-grow max-h-[320px]" id="portfolio-container"></div>
+      </div>
+    </div>
+
+    <!-- 상세 테이블 -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+      <div class="px-6 py-5 border-b border-slate-200 bg-slate-50 flex justify-between items-center">
+        <h3 class="text-lg font-bold text-slate-800">상세 스냅샷 기록</h3>
+        <span class="text-xs font-medium text-slate-500 bg-white px-3 py-1 rounded-full border border-slate-200 shadow-sm">최신순 정렬</span>
+      </div>
+      <div class="overflow-x-auto max-h-[500px] overflow-y-auto custom-scrollbar">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-50 text-slate-500 font-bold border-b border-slate-200 sticky top-0 z-10 shadow-sm">
+            <tr>
+              <th class="px-6 py-4">기준일자</th>
+              <th class="px-6 py-4">종목/계좌</th>
+              <th class="px-6 py-4 text-right">투자 원금</th>
+              <th class="px-6 py-4 text-right">현재 잔고</th>
+              <th class="px-6 py-4 text-right">총 이익금</th>
+              <th class="px-6 py-4 text-right">순이익</th>
+              <th class="px-6 py-4 text-right">수익률</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100" id="table-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // [보안 필수 설정] Google Cloud Console에서 발급받은 정보 입력
+    // =========================================================================
+    // 1. Google Cloud Console > 사용자 인증 정보 > OAuth 클라이언트 ID 만들기 (유형: 웹 애플리케이션)
+    const CLIENT_ID = 'YOUR_OAUTH_CLIENT_ID.apps.googleusercontent.com'; // ★ 여기에 클라이언트 ID 입력 ★
+    
+    // 2. Google Cloud Console > 사용자 인증 정보 > API 키 (기존 발급 키)
+    const API_KEY = 'AIzaSyCSz_qHYHdXghL61UP-afbkLW-G0iP9cJI';
+    
+    // 3. 구글 시트 ID 및 시트 탭 이름
+    const SHEET_ID = '18nbJJRFRObh3_lTBmw2RQ7CMj_O4CGuGhmVOtD3yNqk';
+    const SHEET_NAME = 'summary_hstry';
+    
+    // 권한: 구글 시트를 '읽기 전용'으로 접근
+    const SCOPES = 'https://www.googleapis.com/auth/spreadsheets.readonly';
+    // =========================================================================
+
+    let tokenClient;
+    let gapiInited = false;
+    let gisInited = false;
+    let globalParsedData = [];
+    let myChartInstance = null;
+
+    const COLORS = ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#f43f5e', '#0ea5e9', '#ec4899', '#84cc16'];
+    const BG_COLORS = ['bg-blue-500', 'bg-violet-500', 'bg-emerald-500', 'bg-amber-500', 'bg-rose-500', 'bg-sky-500', 'bg-pink-500', 'bg-lime-500'];
+
+    // 유틸 함수
+    const parseNumber = str => str ? Number(String(str).replace(/[^0-9.-]+/g,"")) : 0;
+    const formatCurrency = val => (val === undefined || isNaN(val)) ? '0원' : new Intl.NumberFormat('ko-KR').format(val) + '원';
+    const parsePercent = str => str ? Number(String(str).replace(/[^0-9.-]+/g,"")) : 0;
+
+    document.getElementById('auth-btn').onclick = handleAuthClick;
+
+    // Google API 초기화 콜백 (라이브러리 로드 완료 시)
+    function gapiLoaded() {
+      gapi.load('client', initializeGapiClient);
+    }
+
+    async function initializeGapiClient() {
+      await gapi.client.init({
+        apiKey: API_KEY,
+        discoveryDocs: ['https://sheets.googleapis.com/$discovery/rest?version=v4'],
+      });
+      gapiInited = true;
+      maybeEnableButtons();
+    }
+
+    function gisLoaded() {
+      tokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: CLIENT_ID,
+        scope: SCOPES,
+        callback: '', // 나중에 handleAuthClick에서 설정
+      });
+      gisInited = true;
+      maybeEnableButtons();
+    }
+
+    function maybeEnableButtons() {
+      if (gapiInited && gisInited) {
+        document.getElementById('auth-btn').disabled = false;
+        // 클라이언트 ID가 기본값인지 경고
+        if (CLIENT_ID.includes('YOUR_OAUTH')) {
+          document.getElementById('auth-btn-text').textContent = "⚠️ OAuth 클라이언트 ID 설정 필요";
+          document.getElementById('auth-btn').disabled = true;
+          alert("HTML 코드 상단의 CLIENT_ID에 Google Cloud Console에서 발급받은 'OAuth 클라이언트 ID'를 입력해야 로그인이 동작합니다.");
+        }
+      }
+    }
+
+    // 로그인 버튼 클릭 시 실행
+    function handleAuthClick() {
+      tokenClient.callback = async (resp) => {
+        if (resp.error !== undefined) {
+          throw (resp);
+        }
+        // 토큰 발급 성공 -> 데이터 가져오기
+        fetchPrivateSheetData();
+      };
+
+      if (gapi.client.getToken() === null) {
+        // 토큰이 없으면 로그인 팝업 호출
+        tokenClient.requestAccessToken({prompt: 'consent'});
+      } else {
+        // 이미 토큰이 있으면 권한 요청 생략
+        tokenClient.requestAccessToken({prompt: ''});
+      }
+    }
+
+    // 로그아웃
+    function handleSignoutClick() {
+      const token = gapi.client.getToken();
+      if (token !== null) {
+        google.accounts.oauth2.revoke(token.access_token, () => {
+          gapi.client.setToken('');
+          showLoginPanel();
+        });
+      }
+    }
+
+    // 화면 전환 유틸
+    function showLoadingPanel(msg) {
+      document.getElementById('login-panel').classList.add('hidden');
+      document.getElementById('dashboard-main').classList.add('hidden');
+      document.getElementById('loading-panel').classList.remove('hidden');
+      document.getElementById('loading-panel').classList.add('flex');
+      document.getElementById('body-container').classList.add('justify-center');
+      if (msg) document.getElementById('loading-msg').textContent = msg;
+    }
+
+    function showDashboard() {
+      document.getElementById('loading-panel').classList.add('hidden');
+      document.getElementById('loading-panel').classList.remove('flex');
+      document.getElementById('dashboard-main').classList.remove('hidden');
+      document.getElementById('body-container').classList.remove('justify-center');
+    }
+
+    function showLoginPanel() {
+      document.getElementById('dashboard-main').classList.add('hidden');
+      document.getElementById('loading-panel').classList.add('hidden');
+      document.getElementById('loading-panel').classList.remove('flex');
+      document.getElementById('login-panel').classList.remove('hidden');
+      document.getElementById('body-container').classList.add('justify-center');
+    }
+
+    // 인증된 상태로 비공개 시트 데이터 가져오기
+    async function fetchPrivateSheetData() {
+      showLoadingPanel('비공개 스프레드시트 요청 중...');
+      
+      try {
+        const response = await gapi.client.sheets.spreadsheets.values.get({
+          spreadsheetId: SHEET_ID,
+          range: SHEET_NAME,
+        });
+        
+        const rows = response.result.values;
+        if (!rows || rows.length < 2) {
+          throw new Error('데이터가 없거나 헤더만 존재합니다.');
+        }
+
+        document.getElementById('loading-msg').textContent = '데이터 렌더링 중...';
+        processAndRender(rows);
+        showDashboard();
+
+      } catch (err) {
+        console.error('Fetch error:', err);
+        alert(`데이터를 가져오는데 실패했습니다.\n- 내 계정에 시트 접근 권한이 있는지 확인하세요.\n- 시트 이름이 '${SHEET_NAME}'인지 확인하세요.\n에러: ${err.message || err.result?.error?.message}`);
+        showLoginPanel();
+      }
+    }
+
+    // 데이터 파싱 및 UI 렌더링 로직 (이전 버전과 완벽 동일)
+    function processAndRender(rawData) {
+      const headers = rawData[0];
+      const idx = {
+        name: headers.findIndex(h => h.includes('종목') || h === ''),
+        deposit: headers.findIndex(h => h.includes('입금액')),
+        balance: headers.findIndex(h => h.includes('현재잔고')),
+        date: headers.findIndex(h => h.includes('잔고기준일')),
+        totalProfit: headers.findIndex(h => h.includes('총 이익금')),
+        netProfit: headers.findIndex(h => h === '순이익'),
+        netYield: headers.findIndex(h => h.includes('순 이득') || h.includes('수익율') || h.includes('수익률'))
+      };
+      
+      if (idx.name === -1) idx.name = 0;
+      if (idx.netYield === -1) idx.netYield = headers.length - 1;
+
+      globalParsedData = [];
+      for (let i = 1; i < rawData.length; i++) {
+        const row = rawData[i];
+        if (!row || row.length === 0) continue;
+        const nameVal = row[idx.name] ? String(row[idx.name]).trim() : '';
+        if (!nameVal) continue;
+
+        globalParsedData.push({
+          name: nameVal,
+          deposit: parseNumber(row[idx.deposit]),
+          balance: parseNumber(row[idx.balance]),
+          date: row[idx.date] || '',
+          totalProfit: parseNumber(row[idx.totalProfit]),
+          netProfit: parseNumber(row[idx.netProfit]),
+          netYield: parsePercent(row[idx.netYield])
+        });
+      }
+
+      const sortedDates = [...new Set(globalParsedData.map(r => r.date).filter(d => d))].sort((a, b) => new Date(a.replace(/\./g, '-')) - new Date(b.replace(/\./g, '-')));
+      if (sortedDates.length === 0) return;
+
+      const latestDate = sortedDates[sortedDates.length - 1];
+      const previousDate = sortedDates.length > 1 ? sortedDates[sortedDates.length - 2] : latestDate;
+
+      updateSummaryCards(latestDate, previousDate);
+      populateItemSelector(latestDate);
+      renderChart('전체');
+      renderPortfolio(latestDate);
+      renderTable();
+    }
+
+    // 이하 기존 렌더링 함수들 (updateSummaryCards, populateItemSelector, handleItemChange, renderChart, renderPortfolio, renderTable)은 이전 파일의 내용 그대로 유지
+    function updateSummaryCards(latestDate, previousDate) {
+      const getOverall = (date) => globalParsedData.find(r => r.date === date && r.name === '전체');
+      const latest = getOverall(latestDate);
+      const previous = getOverall(previousDate) || latest;
+      if (!latest) return;
+
+      document.getElementById('header-date').textContent = `${latest.date} 스냅샷 기준`;
+      document.getElementById('card-balance').textContent = formatCurrency(latest.balance);
+      const balanceGrowth = previous.balance ? (((latest.balance / previous.balance) - 1) * 100).toFixed(1) : 0;
+      const bgIcon = balanceGrowth >= 0 ? `<svg class="w-4 h-4 mr-1 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>` : `<svg class="w-4 h-4 mr-1 text-rose-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6"/></svg>`;
+      document.getElementById('card-balance-growth').innerHTML = `<div class="flex items-center bg-white px-2.5 py-1 rounded-md border ${balanceGrowth >= 0 ? 'border-emerald-100 text-emerald-700' : 'border-rose-100 text-rose-700'} shadow-sm">${bgIcon} 이전 대비 ${balanceGrowth >= 0 ? '+' : ''}${balanceGrowth}%</div>`;
+      document.getElementById('card-deposit').textContent = formatCurrency(latest.deposit);
+      document.getElementById('card-profit').textContent = `${latest.netProfit > 0 ? '+' : ''}${formatCurrency(latest.netProfit)}`;
+      const profitDiff = latest.netProfit - previous.netProfit;
+      document.getElementById('card-profit-diff').innerHTML = `<div class="bg-white px-2.5 py-1 rounded-md border shadow-sm ${profitDiff >= 0 ? 'border-emerald-100 text-emerald-600' : 'border-rose-100 text-rose-600'}">${profitDiff >= 0 ? '▲' : '▼'} 이전 대비 ${formatCurrency(Math.abs(profitDiff))}</div>`;
+      document.getElementById('card-yield').textContent = `${latest.netYield}%`;
+      const yieldDiff = (latest.netYield - previous.netYield).toFixed(2);
+      document.getElementById('card-yield-diff').innerHTML = `<div class="bg-white px-2.5 py-1 rounded-md border shadow-sm ${yieldDiff >= 0 ? 'border-orange-100 text-orange-600' : 'border-rose-100 text-rose-600'}">${yieldDiff >= 0 ? '▲' : '▼'} ${Math.abs(yieldDiff)}%p 변동</div>`;
+    }
+
+    function populateItemSelector(latestDate) {
+      const selector = document.getElementById('item-selector');
+      selector.innerHTML = `<option value="전체">전체 포트폴리오 보기</option>`;
+      const items = globalParsedData.filter(r => r.date === latestDate && r.name !== '전체').sort((a, b) => b.balance - a.balance).map(r => r.name);
+      items.forEach(item => {
+        const option = document.createElement('option');
+        option.value = item;
+        option.textContent = `📊 ${item}`;
+        selector.appendChild(option);
+      });
+    }
+
+    function handleItemChange() {
+      renderChart(document.getElementById('item-selector').value);
+    }
+
+    function renderChart(itemName) {
+      const itemData = globalParsedData.filter(r => r.name === itemName).sort((a, b) => new Date(a.date.replace(/\./g, '-')) - new Date(b.date.replace(/\./g, '-')));
+      const ctx = document.getElementById('trendChart').getContext('2d');
+      if (myChartInstance) myChartInstance.destroy();
+
+      myChartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: itemData.map(d => d.date),
+          datasets: [
+            { type: 'line', label: '순이익 (우측 축)', data: itemData.map(d => d.netProfit), borderColor: '#f59e0b', backgroundColor: '#f59e0b', borderWidth: 3, tension: 0.3, yAxisID: 'y1', order: 1 },
+            { type: 'bar', label: '투자 원금', data: itemData.map(d => d.deposit), backgroundColor: '#e2e8f0', borderRadius: 4, order: 3 },
+            { type: 'bar', label: '현재 잔고', data: itemData.map(d => d.balance), backgroundColor: itemName === '전체' ? '#10b981' : '#3b82f6', borderRadius: 4, order: 2 }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+          plugins: { tooltip: { callbacks: { label: function(context) { return (context.dataset.label || '') + ': ' + new Intl.NumberFormat('ko-KR').format(context.parsed.y) + '원'; } } } },
+          scales: {
+            x: { grid: { display: false } },
+            y: { position: 'left', ticks: { callback: value => new Intl.NumberFormat('ko-KR', { notation: "compact" }).format(value) } },
+            y1: { position: 'right', grid: { drawOnChartArea: false }, ticks: { color: '#f59e0b', callback: value => new Intl.NumberFormat('ko-KR', { notation: "compact" }).format(value) } }
+          }
+        }
+      });
+    }
+
+    function renderPortfolio(latestDate) {
+      const container = document.getElementById('portfolio-container');
+      container.innerHTML = '';
+      const items = globalParsedData.filter(r => r.date === latestDate && r.name !== '전체' && r.name !== '주식' && r.balance > 0).sort((a, b) => b.balance - a.balance);
+      const totalBalance = items.reduce((sum, item) => sum + item.balance, 0);
+
+      items.forEach((item, index) => {
+        const percent = totalBalance > 0 ? (item.balance / totalBalance) * 100 : 0;
+        const bgClass = BG_COLORS[index % BG_COLORS.length];
+        const html = `
+          <div class="group"><div class="flex justify-between items-end mb-1"><span class="font-bold text-slate-700 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full ${bgClass}"></span>${item.name}</span><span class="text-slate-900 font-black text-sm">${percent.toFixed(1)}%</span></div>
+          <div class="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden"><div class="h-full rounded-full ${bgClass}" style="width: ${percent}%"></div></div>
+          <div class="flex justify-between mt-1"><span class="text-xs font-bold ${item.netProfit >= 0 ? 'text-emerald-500' : 'text-rose-500'}">${item.netProfit > 0 ? '+' : ''}${formatCurrency(item.netProfit)}</span><span class="text-[11px] text-slate-500 font-bold">${formatCurrency(item.balance)}</span></div></div>`;
+        container.insertAdjacentHTML('beforeend', html);
+      });
+    }
+
+    function renderTable() {
+      const tbody = document.getElementById('table-body');
+      tbody.innerHTML = '';
+      const sortedDesc = [...globalParsedData].sort((a, b) => {
+        const dateDiff = new Date(b.date.replace(/\./g, '-')) - new Date(a.date.replace(/\./g, '-'));
+        if (dateDiff !== 0) return dateDiff;
+        if (a.name === '전체') return -1;
+        if (b.name === '전체') return 1;
+        return 0;
+      });
+
+      sortedDesc.forEach((row) => {
+        const isSummary = row.name === '전체' || row.name === '주식';
+        const trClass = isSummary ? 'bg-indigo-50/40 font-bold' : 'hover:bg-slate-50/80';
+        const html = `<tr class="${trClass} border-b border-slate-100">
+          <td class="px-6 py-3.5 text-slate-500 text-xs font-medium">${row.date}</td>
+          <td class="px-6 py-3.5 ${row.name === '전체' ? 'text-indigo-600' : 'text-slate-700'}">${row.name}</td>
+          <td class="px-6 py-3.5 text-right text-slate-500">${formatCurrency(row.deposit)}</td>
+          <td class="px-6 py-3.5 text-right text-slate-900 font-bold">${formatCurrency(row.balance)}</td>
+          <td class="px-6 py-3.5 text-right text-slate-400 font-medium">${formatCurrency(row.totalProfit)}</td>
+          <td class="px-6 py-3.5 text-right ${row.netProfit >= 0 ? 'text-emerald-600' : 'text-rose-600'} font-bold">${row.netProfit > 0 ? '+' : ''}${formatCurrency(row.netProfit)}</td>
+          <td class="px-6 py-3.5 text-right"><span class="px-2.5 py-1 rounded text-xs font-bold ${row.netYield >= 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${row.netYield}%</span></td>
+        </tr>`;
+        tbody.insertAdjacentHTML('beforeend', html);
+      });
+    }
+
+    // Google 라이브러리 로딩을 스크립트 태그 파싱 직후에 실행하기 위한 설정
+    window.onload = function() {
+      // 라이브러리가 이미 로드되었는지 확인 후 콜백 직접 실행
+      if(typeof gapi !== 'undefined') gapiLoaded();
+      if(typeof google !== 'undefined' && google.accounts) gisLoaded();
+    };
+  </script>
+</body>
+</html>
